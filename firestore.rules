@@ -1,0 +1,134 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required) - Firebase Auth UID
+    //   - email: string (required) - User email
+    //   - displayName: string (optional) - User display name
+    //   - createdAt: timestamp (optional)
+    //   - goals: string (optional, max 500 chars)
+    //
+    // Collection: routines
+    // Document ID: {routineId}
+    // Fields:
+    //   - userId: string (required) - Owner UID
+    //   - name: string (required, max 100 chars)
+    //   - description: string (optional, max 500 chars)
+    //   - exercises: list (required, max 20 items)
+    //     - item: object { name: string, targetSets: number, targetReps: string }
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: workout_logs
+    // Document ID: {logId}
+    // Fields:
+    //   - userId: string (required) - Owner UID
+    //   - routineId: string (optional)
+    //   - routineName: string (optional)
+    //   - date: timestamp (required)
+    //   - duration: number (optional, positive)
+    //   - exercises: list (required, max 20 items)
+    //     - item: object { exerciseName: string, sets: list of {weight: number, reps: number} }
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidString(val, min, max) {
+      return val is string && val.size() >= min && val.size() <= max;
+    }
+
+    function isValidExercise(ex) {
+      return ex is map && 
+             isValidString(ex.name, 1, 100) &&
+             ex.targetSets is number && ex.targetSets >= 0 &&
+             ex.targetReps is string;
+    }
+
+    function isValidLogExercise(ex) {
+      return ex is map &&
+             isValidString(ex.exerciseName, 1, 100) &&
+             ex.sets is list && ex.sets.size() <= 20;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'goals']) &&
+             data.uid == request.auth.uid &&
+             isValidEmail(data.email) &&
+             (!('displayName' in data) || isValidString(data.displayName, 0, 100)) &&
+             (!('goals' in data) || isValidString(data.goals, 0, 500));
+    }
+
+    function isValidRoutine(data) {
+      return data.keys().hasOnly(['userId', 'name', 'description', 'exercises', 'createdAt']) &&
+             data.userId == request.auth.uid &&
+             isValidString(data.name, 1, 100) &&
+             (!('description' in data) || isValidString(data.description, 0, 500)) &&
+             data.exercises is list && data.exercises.size() <= 20;
+    }
+
+    function isValidLog(data) {
+      return data.keys().hasOnly(['userId', 'routineId', 'routineName', 'date', 'duration', 'exercises']) &&
+             data.userId == request.auth.uid &&
+             data.date is timestamp &&
+             (!('duration' in data) || (data.duration is number && data.duration >= 0)) &&
+             data.exercises is list && data.exercises.size() <= 20;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data);
+    }
+
+    match /routines/{routineId} {
+      allow read: if isAuthenticated() && (resource == null || resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && isValidRoutine(request.resource.data);
+      allow update: if isDocOwner() && isValidRoutine(request.resource.data) && request.resource.data.userId == resource.data.userId;
+      allow delete: if isDocOwner();
+    }
+
+    match /workout_logs/{logId} {
+      allow read: if isAuthenticated() && (resource == null || resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && isValidLog(request.resource.data);
+      allow update: if isDocOwner() && isValidLog(request.resource.data) && request.resource.data.userId == resource.data.userId;
+      allow delete: if isDocOwner();
+    }
+
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

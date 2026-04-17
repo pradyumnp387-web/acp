@@ -1,0 +1,86 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores user-specific settings and profile information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "goals": { "type": "string" }
+      },
+      "required": ["uid", "email"]
+    },
+    "Routine": {
+      "title": "Workout Routine",
+      "description": "A template for a workout session.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "exercises": { 
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "targetSets": { "type": "number" },
+              "targetReps": { "type": "string" }
+            }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name"]
+    },
+    "WorkoutLog": {
+      "title": "Workout Log",
+      "description": "A record of a completed workout session.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "routineId": { "type": "string" },
+        "routineName": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "duration": { "type": "number", "description": "Duration in minutes" },
+        "exercises": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "exerciseName": { "type": "string" },
+              "sets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "weight": { "type": "number" },
+                    "reps": { "type": "number" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "required": ["userId", "date", "exercises"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile data"
+    },
+    "/routines/{routineId}": {
+      "schema": "Routine",
+      "description": "Workout routines created by users"
+    },
+    "/workout_logs/{logId}": {
+      "schema": "WorkoutLog",
+      "description": "Completed workout entries"
+    }
+  }
+}
